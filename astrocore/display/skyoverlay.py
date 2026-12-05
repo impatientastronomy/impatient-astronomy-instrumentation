@@ -18,6 +18,8 @@ import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
+
+from astrocore import skyclock
 from typing import Sequence
 
 import numpy as np
@@ -352,8 +354,7 @@ def compute_overlay(
         return overlay, []
 
     # --- Stage 3: vectorized RA/Dec → Alt/Az ---
-    from datetime import timezone as _tz
-    t_now = t if t is not None else datetime.now(tz=_tz.utc)
+    t_now = t if t is not None else skyclock.now()
     jd    = _jd(t_now)
     lst_deg = _lst_deg(jd, lon_deg)
     lat_rad = math.radians(lat_deg)

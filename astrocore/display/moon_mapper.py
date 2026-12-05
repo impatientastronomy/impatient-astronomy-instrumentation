@@ -19,6 +19,8 @@ import csv
 import math
 from dataclasses import dataclass
 from datetime import datetime, timezone
+
+from astrocore import skyclock
 from typing import Sequence
 
 import numpy as np
@@ -164,7 +166,7 @@ def moon_libration(t: datetime | None = None) -> tuple[float, float, float]:
     position_angle : position angle of Moon's N pole from celestial N (degrees, +E)
     """
     if t is None:
-        t = datetime.now(tz=timezone.utc)
+        t = skyclock.now()
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
 
@@ -224,7 +226,7 @@ def moon_radec(t: datetime | None = None) -> tuple[float, float]:
     coarse "is the scope pointed at the Moon" checks, not for slewing.
     """
     if t is None:
-        t = datetime.now(tz=timezone.utc)
+        t = skyclock.now()
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
 

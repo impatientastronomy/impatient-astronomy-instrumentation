@@ -1,0 +1,18 @@
+# Demo image metadata -- written by build_demo_image(); see digital_eyepiece/demo.py
+name: Moon
+image: 03_moon.png
+ra_hours: 14.972865
+dec_deg: -11.574009
+fov_deg: 0.63
+sky_time: '2000-01-01T16:26:38+00:00'
+total_exposure_s: 0.01
+e_per_adu: 0.25
+read_noise_e: 2.0
+white_adu: 65535.0
+encoding_gamma: 0.5
+input_gamma_removed: 1.0
+quant_step: 127.0
+size:
+- 2106
+- 2106
+created: '2026-12-05'

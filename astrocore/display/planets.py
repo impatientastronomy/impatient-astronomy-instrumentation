@@ -18,6 +18,8 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
+from astrocore import skyclock
+
 from astrocore.mount.coord import _jd
 
 PLANET_NAMES: tuple[str, ...] = (
@@ -118,7 +120,7 @@ def planet_radec(name: str, t: datetime | None = None) -> tuple[float, float, fl
     (ra_hours, dec_deg, mag)
     """
     if t is None:
-        t = datetime.now(tz=timezone.utc)
+        t = skyclock.now()
     if t.tzinfo is None:
         t = t.replace(tzinfo=timezone.utc)
 

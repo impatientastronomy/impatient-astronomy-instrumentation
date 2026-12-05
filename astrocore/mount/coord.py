@@ -9,6 +9,8 @@ from __future__ import annotations
 import math
 from datetime import datetime, timezone
 
+from astrocore import skyclock
+
 
 def radec_to_altaz(
     ra_hours: float,
@@ -34,7 +36,7 @@ def radec_to_altaz(
     Azimuth convention: N=0, E=90, [0, 360).
     """
     if t is None:
-        t = datetime.now(tz=timezone.utc)
+        t = skyclock.now()
 
     lst = _lst_deg(_jd(t), lon_deg)
     ha  = math.radians((lst - ra_hours * 15.0) % 360.0)
@@ -76,7 +78,7 @@ def altaz_to_radec(
     (ra_hours, dec_deg)
     """
     if t is None:
-        t = datetime.now(tz=timezone.utc)
+        t = skyclock.now()
 
     alt = math.radians(alt_deg)
     az  = math.radians(az_deg)

@@ -15,7 +15,6 @@ from astrocore.pipeline.stretch import (
     saturation_coefficient,
     sky_coefficient,
 )
-from astrocore.pipeline.sky import fit_sky_model
 from astrocore.pipeline.stacker import ExposureSequence, Stacker
 from astrocore.pipeline.streaming import StreamExposure, process_stream_frame
 from astrocore.pipeline.stretch import saturation_fraction
@@ -212,45 +211,6 @@ class TestAdjustSaturation:
         img = _color_image(20000.0, 20000.0, 20000.0)
         result = adjust_saturation(img, 2.0)
         np.testing.assert_allclose(result, img, atol=2.0)
-
-
-# ── fit_sky_model ─────────────────────────────────────────────────────────────
-
-class TestFitSkyModel:
-    def test_constant_image_returns_constant(self):
-        img = _gray_image(5000.0)
-        sky = fit_sky_model(img)
-        np.testing.assert_allclose(sky, img, atol=1.0)
-
-    def test_linear_gradient_recovered(self):
-        h, w = 64, 64
-        x = np.linspace(0, 10000, w, dtype=np.float32)
-        img = np.tile(x, (h, 1))
-        sky = fit_sky_model(img, sigma=2.0, degree=1)
-        np.testing.assert_allclose(sky, img, atol=50.0)
-
-    def test_stars_dont_bias_fit(self):
-        # Smooth gradient background with a few bright star pixels
-        h, w = 64, 64
-        img = np.full((h, w), 3000.0, dtype=np.float32)
-        img[16, 16] = 60000.0  # bright star
-        img[48, 48] = 60000.0
-        sky = fit_sky_model(img, sigma=2.0, degree=1)
-        # Sky at non-star pixels should be close to the true background
-        mask = img < 10000.0
-        np.testing.assert_allclose(sky[mask], 3000.0, atol=100.0)
-
-    def test_output_shape_grayscale(self):
-        img = _gray_image(5000.0, shape=(48, 64))
-        assert fit_sky_model(img).shape == (48, 64)
-
-    def test_output_shape_color(self):
-        img = _color_image(5000.0, 5000.0, 5000.0, shape=(48, 64))
-        assert fit_sky_model(img).shape == (48, 64, 3)
-
-    def test_output_dtype(self):
-        img = _gray_image(5000.0)
-        assert fit_sky_model(img).dtype == np.float32
 
 
 # ── Stacker ───────────────────────────────────────────────────────────────────

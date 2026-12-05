@@ -4,6 +4,9 @@ Digital eyepiece — live viewer.
 Connects to the configured ZWO ASI camera, streams RAW16 frames, and
 displays them in a pygame window with live stacking and sky overlay.
 
+With --demo [N], a simulated camera and mount stand in for the hardware,
+generating realistic frames from built-in demo image N (see demo.py).
+
 Layout
 ------
 The eyepiece optics only clearly show roughly a centered circle inscribed
@@ -74,11 +77,14 @@ import pygame
 
 import cv2
 
+from astrocore import skyclock
 from astrocore.camera.catalog import scan_folder
+from astrocore.camera.demo_cam import DemoCamera
 from astrocore.camera.frame_grabber import FrameGrabber, GrabResult, GrabStatus
 from astrocore.camera.virtual_cam import NullCamera, VirtualCamera
 from astrocore.camera.zwo_asi import ZwoAsiCamera, list_cameras
 from astrocore.config.camera_config import CameraConfig, Configuration, HotspotConfig, compute_hfov, load
+from digital_eyepiece.demo import DEMO_SITE, DemoTarget, load_demo
 from digital_eyepiece.gallery_server import GalleryServer
 from astrocore.display.overlay_style import load_overlay_style
 from astrocore.display.skyoverlay import CatalogEntry, ObjType, compute_overlay, load_catalog, load_constellation_lines
@@ -446,13 +452,32 @@ def _build_context_menu(
 # Rendering
 # ---------------------------------------------------------------------------
 
+#: Scale for all on-screen text, and for the menus and panels that hold it.
+#: Sizes in the code are written for a scale of 1.0.
+UI_SCALE = 1.5
+
 _FONT_CACHE: dict[int, pygame.font.Font] = {}
 
 
+def _px(n: float) -> int:
+    """A layout size written for UI_SCALE = 1, scaled to the current UI_SCALE."""
+    return round(n * UI_SCALE)
+
+
+#: DejaVu Sans ships with the repo so the UI looks the same on every computer
+#: (it's also the standard font on Raspberry Pi OS). See fonts/LICENSE_DejaVu.txt.
+_UI_FONT_FILE = Path(__file__).resolve().parent / "fonts" / "DejaVuSans.ttf"
+
+
 def _font(size: int) -> pygame.font.Font:
-    if size not in _FONT_CACHE:
-        _FONT_CACHE[size] = pygame.font.SysFont("monospace", size)
-    return _FONT_CACHE[size]
+    """UI font (DejaVu Sans); ``size`` is the point size at UI_SCALE = 1."""
+    px = _px(size)
+    if px not in _FONT_CACHE:
+        if _UI_FONT_FILE.exists():
+            _FONT_CACHE[px] = pygame.font.Font(str(_UI_FONT_FILE), px)
+        else:
+            _FONT_CACHE[px] = pygame.font.SysFont("dejavusans,verdana,sans", px)
+    return _FONT_CACHE[px]
 
 
 def _draw_icon_menu(surface: pygame.Surface, rect: pygame.Rect, color: tuple) -> None:
@@ -703,9 +728,9 @@ def _render_moon_scale_bar(
 
 # --- vertical drop-down panel (Action + Utilities menus) --------------------
 
-_MENU_ROW_H = 24
-_MENU_PAD   = 6
-_MENU_W     = 200
+_MENU_ROW_H = _px(24)
+_MENU_PAD   = _px(6)
+_MENU_W     = _px(200)
 
 
 def _menu_panel_rect(anchor: str, layout: dict) -> pygame.Rect:
@@ -753,7 +778,7 @@ def _render_vertical_menu(
     surface.blit(panel, (px, py))
     pygame.draw.rect(surface, DIM, pygame.Rect(px, py, pw, ph), 1)
 
-    f   = _font(max(9, _MENU_ROW_H - 10))
+    f   = _font(14)
     sel = menu.selection_index
     mx, my = cursor_pos
 
@@ -801,12 +826,12 @@ def _vertical_menu_hit(
 
 # --- Controls panel (sliders) ------------------------------------------------
 
-_CTRL_ROW_H   = 36
-_CTRL_LABEL_W = 108
-_CTRL_VAL_W   = 54
-_CTRL_PAD     = 6
-_CTRL_TRACK_H = 4
-_CTRL_THUMB_R = 7
+_CTRL_ROW_H   = _px(36)
+_CTRL_LABEL_W = _px(108)
+_CTRL_VAL_W   = _px(54)
+_CTRL_PAD     = _px(6)
+_CTRL_TRACK_H = _px(4)
+_CTRL_THUMB_R = _px(7)
 
 _CONTROLS_ROWS = [
     ("Stream Exp",   "stream_exposure",  _EXPOSURE_STEPS),
@@ -934,9 +959,9 @@ def _controls_hit(
 
 # --- Context menu -----------------------------------------------------------
 
-_CTX_ROW_H = 22
-_CTX_PAD   = 4
-_CTX_W     = 150
+_CTX_ROW_H = _px(22)
+_CTX_PAD   = _px(4)
+_CTX_W     = _px(150)
 
 
 def _render_context_menu(
@@ -959,7 +984,7 @@ def _render_context_menu(
     surface.blit(panel, (px, py))
     pygame.draw.rect(surface, DIM, pygame.Rect(px, py, _CTX_W, ph), 1)
 
-    f   = _font(max(9, _CTX_ROW_H - 10))
+    f   = _font(12)
     sel = menu.selection_index
     mx, my = cursor_pos
 
@@ -1124,10 +1149,16 @@ def _parse_args() -> argparse.Namespace:
                    help="Path to configuration.yaml (overrides default search)")
     p.add_argument("--exposure", type=float, default=None,
                    help="Override streaming start exposure in seconds")
-    p.add_argument("--vcam", metavar="SUBFOLDER",
-                   help="Replay a recorded session instead of live hardware.")
-    p.add_argument("--vcam-accel", type=float, default=1.0, metavar="FACTOR",
-                   help="Time-acceleration for vcam playback (default: 1.0)")
+    sim = p.add_mutually_exclusive_group()
+    sim.add_argument("--demo", nargs="?", type=int, const=1, default=None, metavar="N",
+                     help="Demo mode: simulate a camera and mount from built-in demo "
+                          "image N (default 1). No hardware or calibration needed. "
+                          "List images with: uv run python utilities/build_demo_image.py --list")
+    sim.add_argument("--vcam", metavar="SUBFOLDER",
+                     help="Replay a recorded session instead of live hardware.")
+    p.add_argument("--accel", "--vcam-accel", dest="accel", type=float, default=1.0,
+                   metavar="FACTOR",
+                   help="Time-acceleration for --demo and --vcam (default: 1.0 = real time)")
     p.add_argument("--vmount", action="store_true",
                    help="Use a virtual mount for testing (no hardware required). "
                         "Connect via Action > Telescope > Connect.")
@@ -1156,7 +1187,32 @@ def main() -> None:
     lon = config.longitude if config else -122.71
 
     # -- camera setup --------------------------------------------------------
-    if args.vcam:
+    demo_target: DemoTarget | None = None
+    if args.demo is not None:
+        try:
+            demo_target = load_demo(args.demo)
+        except LookupError as exc:
+            logging.error("%s", exc)
+            sys.exit(1)
+        logging.info("Demo mode: %s (demo %d)", demo_target.name, demo_target.index)
+        # A demo looks the same whenever and wherever it runs: fixed site, and
+        # the sky clock frozen at the target's meridian crossing (see demo.py).
+        lat, lon = DEMO_SITE
+        skyclock.freeze(demo_target.sky_time)
+        cam_ctx: DemoCamera | VirtualCamera | ZwoAsiCamera | NullCamera = DemoCamera(
+            demo_target.load_image(),
+            total_exposure_s = demo_target.total_exposure_s,
+            e_per_adu        = demo_target.e_per_adu,
+            read_noise_e     = demo_target.read_noise_e,
+            ra_hours         = demo_target.ra_hours,
+            dec_deg          = demo_target.dec_deg,
+            fov_deg          = demo_target.fov_deg,
+            lat_deg          = lat,
+            lon_deg          = lon,
+            t_accel          = args.accel,
+            name             = demo_target.name,
+        )
+    elif args.vcam:
         if config is None or config.record_path is None:
             logging.error("--vcam requires record_path in configuration.yaml")
             sys.exit(1)
@@ -1170,11 +1226,11 @@ def main() -> None:
             sys.exit(1)
         _vcam_id  = int(_vcam_table.camera_id.iloc[0])
         _vcam_cfg = config.get_config(_vcam_id) if config else None
-        cam_ctx: VirtualCamera | ZwoAsiCamera = VirtualCamera(
+        cam_ctx = VirtualCamera(
             session_path,
             camera_id     = _vcam_id,
             bayer_pattern = _vcam_cfg.pattern if _vcam_cfg else None,
-            t_accel       = args.vcam_accel,
+            t_accel       = args.accel,
         )
     else:
         cameras = list_cameras()
@@ -1264,9 +1320,12 @@ def main() -> None:
     def _connect_mount() -> None:
         nonlocal alert_timer, alert_message, alert_color
         _mount_connect_failed[0] = False
-        if args.vmount:
+        if args.vmount or demo_target is not None:
             from astrocore.mount.virtual_mount import VirtualMount
             mount_holder[0] = VirtualMount(lat_deg=lat, lon_deg=lon)
+            if demo_target is not None:
+                mount_holder[0].sync(demo_target.ra_hours, demo_target.dec_deg)
+                _mount_pos[0] = mount_holder[0].position
             state.mount_connected = True
             state.mount_tracking  = True   # VirtualMount always tracks
             return
@@ -1318,12 +1377,26 @@ def main() -> None:
 
     with cam_ctx as cam:
         _cam_configured = config is not None and cam.info.camera_id in config.camera_ids()
-        if not _cam_configured:
+        if not _cam_configured and demo_target is None:
             id_note = " (EEPROM not set)" if cam.info.camera_id == 0 else ""
             logging.warning("Camera ID %d%s not in configuration.yaml", cam.info.camera_id, id_note)
 
-        if config is not None:
+        if isinstance(cam, DemoCamera):
+            # Demo optics come from the demo image, never the user's config --
+            # the user's camera (if any) has nothing to do with the demo image.
+            # Slewing the virtual mount pans the simulated view.
+            cam.pointing = lambda: _mount_pos[0]
+            cam_config: CameraConfig | None = CameraConfig(
+                telescope_description = f"Demo: {cam.name}",
+                focal_length_mm       = cam.focal_length_mm,
+                pattern               = cam.info.bayer_pattern,
+            )
+        elif config is not None:
             cam_config = config.get_config(cam.info.camera_id)
+        else:
+            cam_config = None
+
+        if cam_config is not None:
             cam_config_ref[0] = cam_config
             overlay_style = load_overlay_style(_OVERLAY_STYLE_PATH, cam_config.overlay_style)
             if cam_config.bin > 1:
@@ -1358,7 +1431,7 @@ def main() -> None:
         # -- open all other configured cameras so we can switch between them ----
         cam_pool: dict[int, ZwoAsiCamera | VirtualCamera] = {cam.info.camera_id: cam}
         _extra_cams: list[ZwoAsiCamera] = []
-        if not args.vcam:
+        if not args.vcam and demo_target is None:
             for _uc in cameras:
                 _eid = _uc.get("camera_id", 0)
                 if _eid not in cam_pool:
@@ -1426,11 +1499,11 @@ def main() -> None:
 
         grabber = FrameGrabber(cam)
         grabber.pattern = cam.info.bayer_pattern
-        if config is not None and config.cal_path is not None:
-            grabber.cal_path = config.cal_path
+        if config is not None and config.cal_path is not None and demo_target is None:
+            grabber.cal_path = config.cal_path   # demo frames need no calibration
 
         recorder: Recorder | None = (
-            None if args.vcam
+            None if args.vcam or demo_target is not None
             else Recorder(config.record_path)
             if config is not None and config.record_path is not None
             else None
@@ -1572,7 +1645,7 @@ def main() -> None:
 
         main_menu = _build_main_menu(
             state, recorder, _on_set_dpc,
-            mount_driver  = ("Virtual mount" if args.vmount
+            mount_driver  = ("Virtual mount" if args.vmount or demo_target is not None
                              else config.mount_driver if config else ""),
             on_clear_images  = _on_clear_images,
         )
@@ -1713,6 +1786,9 @@ def main() -> None:
                        _toggle_display_panel),
         ]
         _layout_edge_buttons(EDGE_BUTTONS, win_w, win_h)
+
+        if demo_target is not None:
+            _connect_mount()   # virtual mount, already pointed at the demo target
 
         # Single-slot "latest frame" handoff between the grab worker and the render
         # loop. A FIFO queue would let stale frames pile up when rendering falls
@@ -2572,7 +2648,7 @@ def main() -> None:
             status_lines: list[str] = []
             if state.recording:
                 status_lines.append("● REC")
-            if not _cam_configured:
+            if not _cam_configured and demo_target is None:
                 status_lines.append("Unconfigured")
             if not _cal_ok:
                 status_lines.append("Uncalibrated")

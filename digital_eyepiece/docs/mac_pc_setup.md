@@ -197,9 +197,21 @@ The ZWO camera connects automatically.  If no camera is found, an alert is shown
 
 ---
 
-## 8. Running without a camera (vcam)
+## 8. Running without a camera (demo and vcam)
 
-To test without hardware, replay a previously recorded session:
+**Demo mode** is the easiest way to try the app. It simulates a camera and mount from a
+built-in demo image, and needs no hardware, calibration files or configuration:
+
+```bash
+uv run python -m digital_eyepiece.main --demo --windowed        # first demo image
+uv run python -m digital_eyepiece.main --demo 2 --windowed      # second demo image
+```
+
+Add `--accel 10` to run ten times faster than real time. See
+`digital_eyepiece/demo_images/README.md` to add your own demo images.
+
+**Session replay (vcam)** is mainly for development. It replays a session you recorded
+yourself:
 
 ```bash
 uv run python -m digital_eyepiece.main --vcam <SessionFolderName>

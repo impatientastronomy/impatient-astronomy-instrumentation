@@ -8,7 +8,8 @@ and configuration file.  Physical assembly is covered in a separate document.
 
 ## What you need
 
-- Raspberry Pi 5 (4 GB or 8 GB RAM recommended)
+- Raspberry Pi 5 with **8 GB** RAM (stacking full-resolution frames from a 12-megapixel
+  camera peaks at 3–4 GB, which leaves almost nothing free on a 4 GB Pi)
 - MicroSD card (32 GB or larger, Class 10 or faster)
 - Waveshare 4inch HDMI LCD (C), 720×720 (the display used in this project)
 - A second screen or SSH access for the initial setup steps

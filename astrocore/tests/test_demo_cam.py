@@ -31,6 +31,7 @@ def _camera(master=None, **kw):
         total_exposure_s=5.0, e_per_adu=0.25, read_noise_e=2.0,
         ra_hours=5.588, dec_deg=-5.39, fov_deg=1.0,
         lat_deg=LAT, lon_deg=LON, t_accel=1e6, seed=0, max_drift_px=0,
+        offset_adu=200.0,   # tests check the offset arithmetic explicitly
     )
     params.update(kw)
     return DemoCamera(_master() if master is None else master, **params)
@@ -129,6 +130,17 @@ def test_star_cores_above_65535_survive_short_exposures():
     core = short[c - 2:c + 3, c - 2:c + 3]
     assert core.max() < 65535
     assert core.mean() == pytest.approx(655_350 * 0.1 / 5 + 200, rel=0.02)
+
+
+def test_default_frames_have_no_offset_and_clip_at_zero():
+    """Like a dark-subtracted frame: faint sky sits near 0, never below."""
+    params = dict(total_exposure_s=100.0, ra_hours=5.588, dec_deg=-5.39, fov_deg=1.0,
+                  lat_deg=LAT, lon_deg=LON, seed=0, max_drift_px=0)
+    cam = DemoCamera(_master(sky=(10.0, 10.0, 10.0)), **params)
+    cam.connect()
+    frame = cam.render(0.1, T0).astype(float)    # sky 0.01 DN, read noise 8 DN
+    assert frame.min() == 0
+    assert frame.mean() < 5.0                     # half-normal of 8 DN ~ 3.2
 
 
 def test_rejects_bad_master():

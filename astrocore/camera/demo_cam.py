@@ -26,7 +26,10 @@ of it). For each requested exposure ``t``:
    Short frames are dominated by read noise; stacking improves the image as
    sqrt(N) and converges on the master.
 
-4. **Sensor.** A readout offset is added, the result is clipped to 16 bits
+4. **Sensor.** Frames look as they do after dark subtraction, because the
+   demo runs without calibration files: no readout offset by default, and
+   negative noise is clipped at zero (as ``_subtract_dark`` does). The result
+   is clipped to 16 bits
    and sampled into a Bayer mosaic so the app's normal debayer path runs.
 
 Typical use::
@@ -128,6 +131,9 @@ class DemoCamera(Camera):
     max_drift_px :
         Largest tracking drift, in pixels; the frame is this much smaller
         than the master on every side.
+    offset_adu :
+        Readout offset added to every frame. Default 0: frames look as they
+        do after dark subtraction, which the demo can't do itself.
     """
 
     def __init__(
@@ -146,7 +152,7 @@ class DemoCamera(Camera):
         name: str = "Demo",
         e_per_adu: float = 0.25,
         read_noise_e: float = 2.0,
-        offset_adu: float = 200.0,
+        offset_adu: float = 0.0,
         max_drift_px: int = 16,
         seed: int | None = None,
     ) -> None:

@@ -19,9 +19,10 @@ import cv2
 
 from .sky import fit_sky_model
 from .stretch import (
-    auto_brightness,
     adjust_saturation,
+    auto_brightness,
     gamma_correct,
+    limit_extended_saturation,
     saturation_coefficient,
     sky_coefficient,
 )
@@ -318,8 +319,13 @@ class ConstellationStacker:
 
         imPrc = np.clip(imStack - skyco * self._sky_model, 0.0, None)
         green = imStack[:, :, 1] if imStack.ndim == 3 else imStack
-        gn    = auto_brightness(green, self.gamma, skyco)
-        imPrc = np.clip(gamma_correct(imPrc, self.gamma) * gn, 0.0, 65535.0)
+        # Gain limits: noise (relaxes as frames accumulate, so the image
+        # brightens over time), sky-subtracted mean, then saturation of
+        # extended bright regions.
+        gn    = auto_brightness(green, self.gamma, skyco, n_frames=self._frame_count)
+        imPrc = gamma_correct(imPrc, self.gamma) * gn
+        imPrc *= limit_extended_saturation(imPrc)
+        np.clip(imPrc, 0.0, 65535.0, out=imPrc)
 
         if imPrc.ndim == 3:
             imPrc = adjust_saturation(imPrc, satco)

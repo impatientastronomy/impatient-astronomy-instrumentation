@@ -9,8 +9,31 @@ camera, and verifying hardware before deploying to a Raspberry Pi.
 ## What you need
 
 - Mac (Apple Silicon or Intel) or Windows 10/11 PC
-- ZWO ASI camera connected via USB (optional — see [Running without a camera](#8-running-without-a-camera-vcam))
+- An astronomy camera connected via USB (optional: see [Running without a camera](#9-running-without-a-camera-demo-and-vcam))
 - Internet connection during setup
+
+### Which cameras work
+
+| Camera brand | Status |
+|---|---|
+| **ZWO ASI** (e.g. ASI676MC, the camera in the [BOM](digital_eyepiece_bom.csv)) | Supported. No driver install needed on Mac. On Windows, install ZWO ASI Studio once to get the USB driver. |
+| QHY, Player One, ToupTek, SVBony, others | Not yet supported. See *Requesting a driver* below. |
+
+For the easiest path, buy a ZWO ASI camera. A colour camera ("MC" in the model name)
+gives you colour images.
+
+**Requesting a driver for another camera.** The software talks to cameras through a
+common interface (`astrocore/camera/base.py`), so adding a brand means writing one
+driver file, without changing the app. To request one, open a GitHub issue titled
+**"Camera driver request: \<brand\> \<model\>"** and include:
+
+- The camera's brand and exact model
+- A link to the manufacturer's SDK download page (most brands publish one)
+- Which computers you'll use it on (Mac Apple Silicon or Intel, Windows, Raspberry Pi)
+- Whether you can test a development version with your camera
+
+If you're comfortable with Python, you can write the driver yourself, using
+`astrocore/camera/zwo_asi.py` as the example. Contributions are welcome.
 
 ---
 
@@ -42,6 +65,10 @@ uv --version
 
 ## 2. Clone the repository
 
+This needs `git`. On a Mac, the first `git` command offers to install Apple's command
+line tools if they're missing; accept, then run the command again. On Windows, install
+git with `winget install --id Git.Git`, then open a new PowerShell window.
+
 **Mac / Linux:**
 ```bash
 cd ~
@@ -55,8 +82,6 @@ cd $HOME
 git clone https://github.com/impatientastronomy/impatient-astronomy-instrumentation.git
 cd impatient-astronomy-instrumentation
 ```
-
-> Replace the URL above with the actual repository URL when it is published on GitHub.
 
 ---
 
@@ -106,8 +131,13 @@ uv run python -c "from astrocore.camera.zwo_asi import list_cameras; print(list_
 ```
 
 This prints each connected camera's model, USB index, and camera ID (stored in the
-camera's EEPROM).  If the camera ID shows `0`, you need to assign one — see
-`utilities/set_camera_id.py`.
+camera's EEPROM).  If the camera ID shows `0`, assign one (1–8). The ID is stored in
+the camera itself, so the software recognizes it in any USB port. This also adds a
+starting entry for the camera to your configuration file:
+
+```bash
+uv run python utilities/set_camera_id.py 1
+```
 
 ---
 
@@ -151,7 +181,38 @@ See `digital_eyepiece/config/configuration-example.yaml` for a fully commented r
 
 ---
 
-## 6. Connect to the mount (optional)
+## 6. Capture calibration frames (darks and flats)
+
+Calibration removes hot pixels (darks) and vignetting and dust shadows (flats). The app
+runs without it, but the image looks much better with it. Do darks before flats.
+
+**Darks.** Cover the telescope (lens cap on, no light at all), then run:
+
+```bash
+uv run python utilities/acquire_darks.py -e 0.0001 0.1 1 2 5 10
+```
+
+The `-e` values are exposure times in seconds. Always include `0.0001`: the flats
+step uses that very short dark as its bias reference. Add any other exposure times
+you plan to use.
+
+**Flats.** Point the telescope at an even light source (for example, a tablet showing
+a blank white screen, or a white t-shirt over the telescope in daylight), then run:
+
+```bash
+uv run python utilities/acquire_flats.py -f 0
+```
+
+`-f 0` means "no filter". Capture flats again for each filter you use. Flats depend on
+the optics, so redo them if you change the telescope or move the camera on it.
+
+Calibration files are saved in `~/digital_eyepiece/cals/`. They belong to the camera and
+telescope, not the computer, so you can copy them to a Raspberry Pi later (see
+`pi_setup.md`, step 7) instead of capturing them again.
+
+---
+
+## 7. Connect to the mount (optional)
 
 The ZWO AM5 (and similar mounts) broadcasts a WiFi hotspot.  The eyepiece software
 connects to it at a fixed IP address (`192.168.4.1`) — no configuration needed beyond
@@ -162,7 +223,7 @@ hotspot (e.g. `ZWO-AM5-XXXXXX`).  Your internet connection will drop while conne
 to the mount — this is expected and fine for testing.
 
 To test mount-related features without a physical mount, use `--vmount` when launching
-the app (see [Running without a camera](#8-running-without-a-camera-vcam)).
+the app (see [Running without a camera](#9-running-without-a-camera-demo-and-vcam)).
 
 > On the Raspberry Pi, a dedicated USB WiFi dongle handles the mount connection
 > automatically so the Pi can stay on the home network at the same time.  That
@@ -170,7 +231,7 @@ the app (see [Running without a camera](#8-running-without-a-camera-vcam)).
 
 ---
 
-## 7. Run the app
+## 8. Run the app
 
 From the repository root:
 
@@ -197,7 +258,7 @@ The ZWO camera connects automatically.  If no camera is found, an alert is shown
 
 ---
 
-## 8. Running without a camera (demo and vcam)
+## 9. Running without a camera (demo and vcam)
 
 **Demo mode** is the easiest way to try the app. It simulates a camera and mount from a
 built-in demo image, and needs no hardware, calibration files or configuration:
@@ -227,7 +288,7 @@ uv run python -m digital_eyepiece.main --vcam <SessionFolderName> --vmount
 
 ---
 
-## 9. View saved images (gallery server)
+## 10. View saved images (gallery server)
 
 When you save an image (Action Menu → Save), the software:
 

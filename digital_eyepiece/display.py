@@ -8,10 +8,10 @@ import numpy as np
 import pygame
 
 
-#: Largest amplification of a 16-bit frame for display. At 1000x, any pixel
-#: above ~65 DN is already full white, so the display is never dominated by
+#: Largest amplification of a 16-bit frame for display. At 2000x, any pixel
+#: above ~33 DN is already full white, so the display is never dominated by
 #: the frame's lowest bits.
-MAX_AMPLIFICATION = 1000.0
+MAX_AMPLIFICATION = 2000.0
 
 #: Largest displayed noise, as a fraction of full scale (1 sigma).
 MAX_NOISE_FRAC = 0.2
@@ -36,7 +36,7 @@ def stretch_to_uint8(
     faint, noisy frame isn't blown up into bright full-contrast noise:
 
     - max_amplification : the 16-bit signal is amplified at most this much
-      (1000x maps 65 DN to full scale).
+      (2000x maps 33 DN to full scale).
     - max_noise_frac : the frame's noise, once stretched, is at most this
       fraction of full scale.
     """
